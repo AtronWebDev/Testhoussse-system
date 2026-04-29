@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>TesthousApp</AssemblyName>
+    <RootNamespace>TesthousApp</RootNamespace>
+    <StartupObject>TesthousApp.App</StartupObject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Update="TesthousApp.exe.config">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+      <CopyToPublishDirectory>Always</CopyToPublishDirectory>
+    </None>
+  </ItemGroup>
+
+  <Target Name="ForceProjectExeConfig" AfterTargets="Build">
+    <Copy
+      SourceFiles="TesthousApp.exe.config"
+      DestinationFiles="$(OutDir)$(AssemblyName).exe.config"
+      OverwriteReadOnlyFiles="true"
+      SkipUnchangedFiles="false" />
+    <Copy
+      SourceFiles="TesthousApp.exe.config"
+      DestinationFiles="$(OutDir)$(AssemblyName).dll.config"
+      OverwriteReadOnlyFiles="true"
+      SkipUnchangedFiles="false" />
+  </Target>
+
+  <ItemGroup>
+    <PackageReference Include="QuestPDF" Version="2024.10.0" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="8.0.0" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Tools" Version="8.0.0" />
+    <PackageReference Include="System.Configuration.ConfigurationManager" Version="8.0.0" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="8.0.0" />
+  </ItemGroup>
+
+</Project>

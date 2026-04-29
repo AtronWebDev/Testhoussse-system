@@ -1,0 +1,86 @@
+<UserControl x:Class="TesthousApp.TransferHistoryPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:sys="clr-namespace:System;assembly=mscorlib">
+    
+    <UserControl.Resources>
+        <Style TargetType="DataGridRow">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Style.Triggers>
+                <Trigger Property="IsSelected" Value="True">
+                    <Setter Property="Background" Value="Transparent"/>
+                    <Setter Property="Foreground" Value="Black"/>
+                    <Setter Property="BorderThickness" Value="0"/>
+                </Trigger>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="Transparent"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        
+        <Style TargetType="DataGridCell">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Style.Triggers>
+                <Trigger Property="IsSelected" Value="True">
+                    <Setter Property="Background" Value="Transparent"/>
+                    <Setter Property="Foreground" Value="Black"/>
+                    <Setter Property="BorderThickness" Value="0"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+    </UserControl.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <Grid Grid.Row="0" Background="#0078D4">
+            <TextBlock Text="Transfer History" Foreground="#FFFFFF" FontSize="16" FontWeight="Bold" VerticalAlignment="Center" Margin="15"/>
+        </Grid>
+
+        <!-- Filter Panel -->
+        <Border Grid.Row="1" Background="#FFFFFF">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <!-- Filters -->
+                <Grid Grid.Row="0" Background="#F5F5F5">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="200"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="200"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <TextBlock Grid.Column="0" Text="Filter by Order Name:" VerticalAlignment="Center" Margin="15,15,10,15" FontWeight="Bold"/>
+                    <TextBox x:Name="OrderNameFilterBox" Grid.Column="1" Padding="8" Margin="0,15,0,15" TextChanged="FilterChanged"/>
+
+                    <TextBlock Grid.Column="2" Text="Filter by Date:" VerticalAlignment="Center" Margin="20,15,10,15" FontWeight="Bold"/>
+                    <DatePicker x:Name="DateFilterPicker" Grid.Column="3" Margin="0,15,0,15" SelectedDateChanged="FilterChanged"/>
+
+                    <Button Grid.Column="4" Content="Clear Filters" Margin="20,15,15,15" Padding="15,8" Background="#0078D4" Foreground="#FFFFFF" Cursor="Hand" Click="ClearFilters_Click" FontSize="11"/>
+                </Grid>
+
+                <!-- Data Grid -->
+                <DataGrid Grid.Row="1" x:Name="HistoryGrid" AutoGenerateColumns="False" RowBackground="#FFFFFF" AlternatingRowBackground="#F9F9F9" CanUserAddRows="False" CanUserDeleteRows="False">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Order Name" Width="*" Binding="{Binding OrderName}"/>
+                        <DataGridTextColumn Header="Transaction Number" Width="*" Binding="{Binding TransactionNumber}"/>
+                        <DataGridTextColumn Header="Shift" Width="*" Binding="{Binding Shift}"/>
+                        <DataGridTextColumn Header="Transfer Date" Width="*" Binding="{Binding TransferDate}"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

@@ -1,0 +1,8 @@
+{
+  "SmtpServer": "smtp.gmail.com",
+  "SmtpPort": 587,
+  "SenderEmail": "atronmilanzi18@gmail.com",
+  "SenderPassword": "bxaq ygag wivv nlfe",
+  "SenderName": "Testhaus System",
+  "EnableSsl": true
+}

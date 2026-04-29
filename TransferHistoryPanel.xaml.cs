@@ -1,0 +1,107 @@
+using System;
+using System.Collections.ObjectModel;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using TesthousApp.Data;
+using TesthousApp.Models;
+
+namespace TesthousApp
+{
+    public partial class TransferHistoryPanel : UserControl
+    {
+        private ObservableCollection<Transfer> allTransfers;
+        private ObservableCollection<Transfer> filteredTransfers;
+        private readonly TransferService _transferService;
+
+        public TransferHistoryPanel()
+        {
+            InitializeComponent();
+            _transferService = App.ServiceProvider.GetService(typeof(TransferService)) as TransferService;
+        }
+
+        private async void LoadTransferHistory()
+        {
+            try
+            {
+                allTransfers = new ObservableCollection<Transfer>();
+
+                if (_transferService != null)
+                {
+                    var transfers = await _transferService.GetAllTransfersAsync();
+                    foreach (var transfer in transfers)
+                    {
+                        var item = new Transfer
+                        {
+                            OrderName = transfer.OrderName,
+                            TransactionNumber = transfer.TransactionNumber,
+                            Shift = transfer.Shift,
+                            TransferDate = transfer.TransferDate
+                        };
+                        allTransfers.Add(item);
+                    }
+                }
+
+                filteredTransfers = new ObservableCollection<Transfer>(allTransfers);
+                HistoryGrid.ItemsSource = filteredTransfers;
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"Error loading transfer history: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        private void FilterChanged(object sender, System.EventArgs e)
+        {
+            ApplyFilters();
+        }
+
+        private void ApplyFilters()
+        {
+            try
+            {
+                var filtered = allTransfers.AsEnumerable();
+
+                // Filter by Order Name
+                string orderNameFilter = OrderNameFilterBox.Text?.Trim().ToLower();
+                if (!string.IsNullOrEmpty(orderNameFilter))
+                {
+                    filtered = filtered.Where(t => !string.IsNullOrEmpty(t.OrderName) && t.OrderName.ToLower().Contains(orderNameFilter));
+                }
+
+                // Filter by Date
+                DateTime? selectedDate = DateFilterPicker.SelectedDate;
+                if (selectedDate.HasValue)
+                {
+                    filtered = filtered.Where(t =>
+                        !string.IsNullOrWhiteSpace(t.TransferDate) &&
+                        DateTime.TryParse(t.TransferDate, out var transferDate) &&
+                        transferDate.Date == selectedDate.Value.Date);
+                }
+
+                // Update filtered collection
+                filteredTransfers.Clear();
+                foreach (var item in filtered)
+                {
+                    filteredTransfers.Add(item);
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"Error applying filters: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        private void ClearFilters_Click(object sender, RoutedEventArgs e)
+        {
+            OrderNameFilterBox.Clear();
+            DateFilterPicker.SelectedDate = null;
+            ApplyFilters();
+        }
+
+        public void RefreshHistory()
+        {
+            LoadTransferHistory();
+        }
+    }
+}
