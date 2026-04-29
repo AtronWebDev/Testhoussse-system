@@ -78,6 +78,13 @@
                         <DataGridTextColumn Header="Transaction Number" Width="*" Binding="{Binding TransactionNumber}"/>
                         <DataGridTextColumn Header="Shift" Width="*" Binding="{Binding Shift}"/>
                         <DataGridTextColumn Header="Transfer Date" Width="*" Binding="{Binding TransferDate}"/>
+                        <DataGridTemplateColumn Header="Action" Width="120">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <Button Content="View" Padding="10,4" Background="#0078D4" Foreground="#FFFFFF" BorderThickness="0" Cursor="Hand" Click="ViewTransfer_Click"/>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
                     </DataGrid.Columns>
                 </DataGrid>
             </Grid>

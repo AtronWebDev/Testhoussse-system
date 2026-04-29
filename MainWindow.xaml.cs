@@ -21,7 +21,7 @@ namespace TesthousApp
     {
         private TransferService _transferService;
         private string _currentUserId;
-        private readonly HashSet<int> _editedReportTestHouseIds = new HashSet<int>();
+        private readonly List<TransferItem> _pendingTransferItems = new List<TransferItem>();
         private TransferItem _selectedReportItem;
 
         public MainWindow(string currentUserId = null)
@@ -191,6 +191,29 @@ namespace TesthousApp
             inputRow.Shift = source.Shift ?? "";
         }
 
+        private static TransferItem CloneTransferItem(TransferItem source)
+        {
+            if (source == null)
+                return null;
+
+            return new TransferItem
+            {
+                TestHouseId = source.TestHouseId,
+                OrderName = source.OrderName,
+                TransactionNumber = source.TransactionNumber,
+                Shift = source.Shift,
+                ProdCode = source.ProdCode,
+                DrumNo = source.DrumNo,
+                Qty = source.Qty,
+                Unit = source.Unit,
+                Gross = source.Gross,
+                Tare = source.Tare,
+                Nett = source.Nett,
+                ProdSpec = source.ProdSpec,
+                TransferDate = source.TransferDate
+            };
+        }
+
         private string ResolveHeaderImagePathSetting()
         {
             string configuredPath = System.Configuration.ConfigurationManager.AppSettings["UI:HeaderImagePath"];
@@ -262,25 +285,28 @@ namespace TesthousApp
 
                 var transfers = await _transferService.GetSecondReadingsNotInTransfersAsync();
                 var activeIds = transfers.Select(t => t.Id).ToHashSet();
-                _editedReportTestHouseIds.RemoveWhere(id => !activeIds.Contains(id));
+                _pendingTransferItems.RemoveAll(item => item == null || !activeIds.Contains(item.TestHouseId));
+                var pendingIds = _pendingTransferItems.Select(item => item.TestHouseId).ToHashSet();
                 
                 var items = new ObservableCollection<TransferItem>(
-                    transfers.Select(transfer => new TransferItem
-                    {
-                        TestHouseId = transfer.Id,
-                        OrderName = transfer.OrderName,
-                        TransactionNumber = transfer.TransactionNumber,
-                        Shift = transfer.Shift,
-                        ProdCode = transfer.ProdCode,
-                        DrumNo = transfer.DrumNo,
-                        Qty = transfer.Qty ?? "",
-                        Unit = transfer.Unit ?? "",
-                        Gross = transfer.Gross,
-                        Tare = transfer.Tare ?? "",
-                        Nett = transfer.Nett,
-                        ProdSpec = transfer.ProdSpec ?? "",
-                        TransferDate = transfer.TransferDate
-                    }));
+                    transfers
+                        .Where(transfer => !pendingIds.Contains(transfer.Id))
+                        .Select(transfer => new TransferItem
+                        {
+                            TestHouseId = transfer.Id,
+                            OrderName = transfer.OrderName,
+                            TransactionNumber = transfer.TransactionNumber,
+                            Shift = transfer.Shift,
+                            ProdCode = transfer.ProdCode,
+                            DrumNo = transfer.DrumNo,
+                            Qty = transfer.Qty ?? "",
+                            Unit = transfer.Unit ?? "",
+                            Gross = transfer.Gross,
+                            Tare = transfer.Tare ?? "",
+                            Nett = transfer.Nett,
+                            ProdSpec = transfer.ProdSpec ?? "",
+                            TransferDate = transfer.TransferDate
+                        }));
 
                 var prodCodes = transfers
                     .Select(transfer => transfer.ProdCode)
@@ -459,15 +485,29 @@ namespace TesthousApp
             if (updatedRecord == null)
                 throw new InvalidOperationException("The selected row could not be found in TestHouses.");
 
-            _editedReportTestHouseIds.Add(_selectedReportItem.TestHouseId);
             _selectedReportItem.TransactionNumber = updatedRecord.TransactionNumber;
             _selectedReportItem.Shift = updatedRecord.ShiftName;
+            _selectedReportItem.TestHouseId = updatedRecord.Id;
 
             inputRow.TransactionNumber = updatedRecord.TransactionNumber;
             inputRow.Shift = updatedRecord.ShiftName;
             inputRow.TestHouseId = _selectedReportItem.TestHouseId;
 
-            ReportGrid.Items.Refresh();
+            var snapshot = CloneTransferItem(_selectedReportItem);
+            var existingIndex = _pendingTransferItems.FindIndex(item => item.TestHouseId == snapshot.TestHouseId);
+            if (existingIndex >= 0)
+                _pendingTransferItems[existingIndex] = snapshot;
+            else
+                _pendingTransferItems.Add(snapshot);
+
+            if (ReportGrid.ItemsSource is ObservableCollection<TransferItem> reportCollection)
+            {
+                reportCollection.Remove(_selectedReportItem);
+            }
+
+            _selectedReportItem = null;
+            ReportGrid.SelectedItem = null;
+            PopulateInputRowFromReportItem(null);
         }
 
         private async System.Threading.Tasks.Task ExecuteSaveFromInputRowAsync()
@@ -487,6 +527,18 @@ namespace TesthousApp
             {
                 await SaveSelectedReportItemFromInputRowAsync(inputRow);
                 MessageBox.Show("Record updated successfully.", "Update Complete", MessageBoxButton.OK, MessageBoxImage.Information);
+                
+                // Clear the top table for the next item
+                PopulateInputRowFromReportItem(null);
+                
+                // Remove the saved item from the report table
+                if (ReportGrid.ItemsSource is ObservableCollection<TransferItem> reportItems)
+                {
+                    reportItems.Remove(_selectedReportItem);
+                }
+                
+                // Clear the selection
+                _selectedReportItem = null;
             }
             catch (Exception ex)
             {
@@ -705,33 +757,9 @@ namespace TesthousApp
             ReportGrid.CommitEdit(System.Windows.Controls.DataGridEditingUnit.Cell, true);
             ReportGrid.CommitEdit(System.Windows.Controls.DataGridEditingUnit.Row, true);
 
-            if (ReportGrid.ItemsSource is not System.Collections.IEnumerable reportItems)
-            {
-                return System.Threading.Tasks.Task.FromResult(new ObservableCollection<TransferItem>());
-            }
-
-            var pendingItems = reportItems
-                .OfType<TransferItem>()
-                .Where(item =>
-                    item != null &&
-                    item.TestHouseId > 0 &&
-                    _editedReportTestHouseIds.Contains(item.TestHouseId))
-                .Select(item => new TransferItem
-                {
-                    TestHouseId = item.TestHouseId,
-                    OrderName = item.OrderName,
-                    TransactionNumber = item.TransactionNumber,
-                    Shift = item.Shift,
-                    ProdCode = item.ProdCode,
-                    DrumNo = item.DrumNo,
-                    Qty = item.Qty,
-                    Unit = item.Unit,
-                    Gross = item.Gross,
-                    Tare = item.Tare,
-                    Nett = item.Nett,
-                    ProdSpec = item.ProdSpec,
-                    TransferDate = item.TransferDate
-                })
+            var pendingItems = _pendingTransferItems
+                .Where(item => item != null && item.TestHouseId > 0)
+                .Select(CloneTransferItem)
                 .ToList();
 
             return System.Threading.Tasks.Task.FromResult(new ObservableCollection<TransferItem>(pendingItems));
@@ -753,7 +781,7 @@ namespace TesthousApp
                 return;
 
             await _transferService.MarkItemsAsTransferredAndCreateSummaryAsync(testHouseIds, _currentUserId, DateTime.Now);
-            _editedReportTestHouseIds.ExceptWith(testHouseIds);
+            _pendingTransferItems.RemoveAll(item => item == null || testHouseIds.Contains(item.TestHouseId));
             await LoadSecondReadingsAsync();
         }
 

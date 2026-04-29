@@ -42,6 +42,79 @@ namespace TesthousApp.Data
                 .ToListAsync();
         }
 
+        public async Task<List<Transfer>> GetTransferItemsBySummaryAsync(int transferId)
+        {
+            if (transferId <= 0)
+                return new List<Transfer>();
+
+            var summary = await _context.Transfers
+                .AsNoTracking()
+                .FirstOrDefaultAsync(t => t.Id == transferId);
+
+            if (summary == null)
+                return new List<Transfer>();
+
+            var orderName = (summary.OrderName ?? string.Empty).Trim();
+            var transactionNumber = (summary.TransactionNumber ?? string.Empty).Trim();
+            var shiftName = (summary.Shift ?? string.Empty).Trim();
+
+            var transferMoment = summary.CreatedAt;
+            if (transferMoment == default && DateTime.TryParse(summary.TransferDate, out var parsedTransferDate))
+            {
+                transferMoment = parsedTransferDate;
+            }
+
+            async Task<List<Transfer>> QueryItemsAsync(bool applyTimeWindow)
+            {
+                var query = _context.TestHouses
+                    .AsNoTracking()
+                    .Where(t =>
+                        t.IsTransfered &&
+                        (t.OrderNumber ?? string.Empty) == orderName &&
+                        (t.TransactionNumber ?? string.Empty) == transactionNumber &&
+                        (t.ShiftName ?? string.Empty) == shiftName);
+
+                if (applyTimeWindow && transferMoment != default)
+                {
+                    var windowStart = transferMoment.AddMinutes(-2);
+                    var windowEnd = transferMoment.AddMinutes(2);
+                    query = query.Where(t => t.UpdatedAt >= windowStart && t.UpdatedAt <= windowEnd);
+                }
+
+                return await query
+                    .OrderByDescending(t => t.UpdatedAt)
+                    .ThenByDescending(t => t.TransactionDate)
+                    .ThenByDescending(t => t.Id)
+                    .Select(th => new Transfer
+                    {
+                        Id = th.Id,
+                        OrderName = th.OrderNumber,
+                        TransactionNumber = th.TransactionNumber,
+                        Shift = th.ShiftName,
+                        ProdCode = th.Size ?? th.ProductCode,
+                        DrumNo = th.DrumNumber,
+                        Qty = th.Qty ?? string.Empty,
+                        Unit = th.Unit ?? string.Empty,
+                        Gross = th.Mass.HasValue ? th.Mass.Value.ToString() : string.Empty,
+                        Tare = th.FirstReadingMass.HasValue ? th.FirstReadingMass.Value.ToString() : string.Empty,
+                        Nett = th.NetMass.HasValue ? th.NetMass.Value.ToString() : string.Empty,
+                        ProdSpec = th.ProdSpec ?? string.Empty,
+                        TransferDate = th.TransactionDate.ToString("yyyy-MM-dd"),
+                        CreatedAt = th.UpdatedAt
+                    })
+                    .ToListAsync();
+            }
+
+            var items = await QueryItemsAsync(applyTimeWindow: true);
+            if (items.Count == 0)
+            {
+                // Fallback for historical rows where CreatedAt/TransferDate precision differs.
+                items = await QueryItemsAsync(applyTimeWindow: false);
+            }
+
+            return items;
+        }
+
         public async Task<Transfer> AddTransferAsync(Transfer transfer)
         {
             _context.Transfers.Add(transfer);

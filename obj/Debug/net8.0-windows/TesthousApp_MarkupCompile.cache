@@ -10,11 +10,11 @@ none
 false
 TRACE;DEBUG;NET;NET8_0;NETCOREAPP;WINDOWS;WINDOWS7_0;NET5_0_OR_GREATER;NET6_0_OR_GREATER;NET7_0_OR_GREATER;NET8_0_OR_GREATER;NETCOREAPP3_0_OR_GREATER;NETCOREAPP3_1_OR_GREATER;WINDOWS7_0_OR_GREATER
 D:\Projects\Testhoussse-system\App.xaml
-61621668371
+7-385869261
 
-44-475726647
+451898737187
 241775585421
-LoginWindow.xaml;MainWindow.xaml;SendTransferForm.xaml;SmtpSettingsWindow.xaml;TransferHistoryPanel.xaml;TransferHistoryWindow.xaml;
+LoginWindow.xaml;MainWindow.xaml;SendTransferForm.xaml;SmtpSettingsWindow.xaml;TransferHistoryPanel.xaml;TransferHistoryWindow.xaml;TransferItemsWindow.xaml;
 
 False
 

@@ -31,14 +31,7 @@ namespace TesthousApp
                     var transfers = await _transferService.GetAllTransfersAsync();
                     foreach (var transfer in transfers)
                     {
-                        var item = new Transfer
-                        {
-                            OrderName = transfer.OrderName,
-                            TransactionNumber = transfer.TransactionNumber,
-                            Shift = transfer.Shift,
-                            TransferDate = transfer.TransferDate
-                        };
-                        allTransfers.Add(item);
+                        allTransfers.Add(transfer);
                     }
                 }
 
@@ -102,6 +95,40 @@ namespace TesthousApp
         public void RefreshHistory()
         {
             LoadTransferHistory();
+        }
+
+        private async void ViewTransfer_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                if ((sender as FrameworkElement)?.DataContext is not Transfer transfer)
+                {
+                    return;
+                }
+
+                if (_transferService == null)
+                {
+                    MessageBox.Show("Transfer service is not available.", "Error", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+
+                var items = await _transferService.GetTransferItemsBySummaryAsync(transfer.Id);
+                if (items == null || items.Count == 0)
+                {
+                    MessageBox.Show("No item details were found for this transfer.", "No Items", MessageBoxButton.OK, MessageBoxImage.Information);
+                    return;
+                }
+
+                var detailsWindow = new TransferItemsWindow(transfer, items)
+                {
+                    Owner = Window.GetWindow(this)
+                };
+                detailsWindow.ShowDialog();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"Error loading transfer items: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
         }
     }
 }
