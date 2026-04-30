@@ -1,7 +1,9 @@
 using System;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Media.Imaging;
 using TesthousApp.Data;
 
 namespace TesthousApp
@@ -15,6 +17,7 @@ namespace TesthousApp
         public LoginWindow()
         {
             InitializeComponent();
+            ApplyWindowIcon();
             try
             {
                 _transferService = App.ServiceProvider.GetService(typeof(TransferService)) as TransferService;
@@ -23,6 +26,30 @@ namespace TesthousApp
             catch (Exception ex)
             {
                 System.Diagnostics.Debug.WriteLine($"Error initializing services: {ex.Message}");
+            }
+        }
+
+        private void ApplyWindowIcon()
+        {
+            try
+            {
+                string[] candidatePaths =
+                {
+                    Path.Combine(AppContext.BaseDirectory, "Assets", "app.ico"),
+                    Path.Combine(AppContext.BaseDirectory, "Assets", "logo.ico")
+                };
+
+                string iconPath = candidatePaths.FirstOrDefault(File.Exists);
+                if (string.IsNullOrWhiteSpace(iconPath))
+                {
+                    return;
+                }
+
+                Icon = BitmapFrame.Create(new Uri(iconPath, UriKind.Absolute));
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"Unable to apply window icon: {ex.Message}");
             }
         }
 

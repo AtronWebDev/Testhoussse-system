@@ -87,7 +87,7 @@ namespace TesthousApp
 
         private void ApplyConfiguredDefaults()
         {
-            SubjectBox.Text = ConfigManager.GetReportSubjectPrefix();
+            SubjectBox.Text = "Please find attached the latest transfer report.";
 
             var defaultRecipient = ConfigManager.GetDefaultRecipient();
             var hasConfiguredRecipient = !string.IsNullOrWhiteSpace(defaultRecipient);
@@ -155,10 +155,12 @@ namespace TesthousApp
                     return;
                 }
 
-                string subject = SubjectBox.Text.Trim();
+                string messageBody = SubjectBox.Text.Trim();
+
+                string subject = ConfigManager.GetReportSubjectPrefix();
                 if (string.IsNullOrWhiteSpace(subject))
                 {
-                    subject = ConfigManager.GetReportSubjectPrefix();
+                    subject = "Transfer Report";
                 }
 
                 // Get report data from MainWindow
@@ -170,7 +172,7 @@ namespace TesthousApp
                 }
 
                 // Keep preview text in UI for verification only; do not send it in the email body.
-                string emailBody = BuildEmailBody();
+                string emailBody = BuildEmailBody(messageBody);
 
                 // Generate PDF report and attach
                 string pdfPath = null;
@@ -221,9 +223,14 @@ namespace TesthousApp
             }
         }
 
-        private string BuildEmailBody()
+        private string BuildEmailBody(string messageBody)
         {
-            return string.Empty;
+            if (string.IsNullOrWhiteSpace(messageBody))
+            {
+                return "Please find attached the latest transfer report.";
+            }
+
+            return messageBody;
         }
 
         private async System.Threading.Tasks.Task SendEmailAsync(string recipientEmail, string subject, string body, string attachmentPath = null)

@@ -29,6 +29,7 @@ namespace TesthousApp
             try
             {
                 InitializeComponent();
+                ApplyWindowIcon();
                 _transferService = App.ServiceProvider.GetService(typeof(TransferService)) as TransferService;
                 _currentUserId = currentUserId;
                 SetShiftTime();
@@ -44,6 +45,30 @@ namespace TesthousApp
             {
                 MessageBox.Show($"Error initializing MainWindow: {ex.Message}\n\n{ex.StackTrace}", "Initialization Error", MessageBoxButton.OK, MessageBoxImage.Error);
                 throw;
+            }
+        }
+
+        private void ApplyWindowIcon()
+        {
+            try
+            {
+                string[] candidatePaths =
+                {
+                    Path.Combine(AppContext.BaseDirectory, "Assets", "app.ico"),
+                    Path.Combine(AppContext.BaseDirectory, "Assets", "logo.ico")
+                };
+
+                string iconPath = candidatePaths.FirstOrDefault(File.Exists);
+                if (string.IsNullOrWhiteSpace(iconPath))
+                {
+                    return;
+                }
+
+                Icon = BitmapFrame.Create(new Uri(iconPath, UriKind.Absolute));
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"Unable to apply window icon: {ex.Message}");
             }
         }
 
@@ -442,6 +467,10 @@ namespace TesthousApp
 
         private void ReportGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
+            // Commit any pending edits in the input grid before switching selection
+            TorrentsGrid.CommitEdit(System.Windows.Controls.DataGridEditingUnit.Cell, true);
+            TorrentsGrid.CommitEdit(System.Windows.Controls.DataGridEditingUnit.Row, true);
+            
             _selectedReportItem = ReportGrid.SelectedItem as TransferItem;
             PopulateInputRowFromReportItem(_selectedReportItem);
         }
