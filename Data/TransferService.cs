@@ -403,6 +403,9 @@ var reportRows = await context.TestHouses
 
             await EnsureTransferSummaryColumnsAsync(context);
 
+            // Create a single unified TransactionNumber for all items in this transfer batch
+            string batchTransactionNumber = null;
+
             foreach (var testHouse in testHouses)
             {
                 if (!string.IsNullOrWhiteSpace(currentUserId))
@@ -410,13 +413,18 @@ var reportRows = await context.TestHouses
                     testHouse.UserId = currentUserId;
                 }
 
-                var transactionNumber = BuildTransactionNumber(testHouse.UserId, currentShift?.StartTime, null, testHouse.TransactionNumber);
-                if (string.IsNullOrWhiteSpace(transactionNumber))
+                // Use the same transaction number for all items in this batch
+                if (batchTransactionNumber == null)
                 {
-                    transactionNumber = $"TXN{now:yyyyMMddHHmmss}";
+                    var transactionNumber = BuildTransactionNumber(testHouse.UserId, currentShift?.StartTime, null, testHouse.TransactionNumber);
+                    if (string.IsNullOrWhiteSpace(transactionNumber))
+                    {
+                        transactionNumber = $"TXN{now:yyyyMMddHHmmss}";
+                    }
+                    batchTransactionNumber = Truncate(transactionNumber, 50);
                 }
 
-                testHouse.TransactionNumber = Truncate(transactionNumber, 50);
+                testHouse.TransactionNumber = batchTransactionNumber;
                 testHouse.ShiftName = Truncate(
                     string.IsNullOrWhiteSpace(testHouse.ShiftName) ? fallbackShift : testHouse.ShiftName,
                     100);
