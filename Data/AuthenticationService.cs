@@ -59,7 +59,7 @@ namespace TesthousApp.Data
         }
 
         // Register new user
-        public async Task<(bool Success, string Message)> RegisterUserAsync(string username, string password, string fullName, string userId)
+        public async Task<(bool Success, string Message)> RegisterUserAsync(string username, string password, string fullName, string userId, bool isAdmin = false)
         {
             // Check if username already exists
             var exists = await _context.Users.AnyAsync(u => u.Username == username);
@@ -80,6 +80,8 @@ namespace TesthousApp.Data
                 Username = username,
                 PasswordHash = HashPassword(password),
                 FullName = fullName,
+                UserRole = isAdmin ? "Admin" : "User",
+                IsAdmin = isAdmin,
                 IsActive = true,
                 CreatedAt = DateTime.Now
             };

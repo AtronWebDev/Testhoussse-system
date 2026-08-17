@@ -14,35 +14,62 @@ namespace TesthousApp.Data
             try
             {
                 EnsureShifts(context);
+                EnsureUser(
+                    context,
+                    userId: "AM.a",
+                    username: "atron",
+                    fullName: "Atron Milanzi",
+                    password: "Password123!",
+                    isAdmin: true);
 
-                if (!context.Users.AsQueryable().Any(u => u.Username == "atron"))
-                {
-                    var password = "Password123!";
-                    // compute SHA256 hash to match AuthenticationService hashing
-                    using (var sha256 = SHA256.Create())
-                    {
-                        var hashed = sha256.ComputeHash(Encoding.UTF8.GetBytes(password));
-                        var passwordHash = Convert.ToBase64String(hashed);
-
-                        var newUser = new User
-                        {
-                            UserId = "AM.a",
-                            Username = "atron",
-                            PasswordHash = passwordHash,
-                            FullName = "Atron Milanzi",
-                            IsActive = true,
-                            CreatedAt = DateTime.Now
-                        };
-
-                        context.Users.Add(newUser);
-                        context.SaveChanges();
-                    }
-                }
+                EnsureUser(
+                    context,
+                    userId: "ADM.01",
+                    username: "admin",
+                    fullName: "System Administrator",
+                    password: "Admin@123",
+                    isAdmin: true);
             }
             catch (Exception ex)
             {
                 System.Diagnostics.Debug.WriteLine($"SeedData error: {ex.Message}");
             }
+        }
+
+        private static void EnsureUser(
+            WeighCaptureContext context,
+            string userId,
+            string username,
+            string fullName,
+            string password,
+            bool isAdmin)
+        {
+            var existingUser = context.Users.AsQueryable().FirstOrDefault(u => u.Username == username);
+
+            if (existingUser != null)
+            {
+                // Preserve operator-managed user settings for existing accounts.
+                return;
+            }
+
+            using var sha256 = SHA256.Create();
+            var hashed = sha256.ComputeHash(Encoding.UTF8.GetBytes(password));
+            var passwordHash = Convert.ToBase64String(hashed);
+
+            var newUser = new User
+            {
+                UserId = userId,
+                Username = username,
+                PasswordHash = passwordHash,
+                FullName = fullName,
+                UserRole = isAdmin ? "Admin" : "User",
+                IsAdmin = isAdmin,
+                IsActive = true,
+                CreatedAt = DateTime.Now
+            };
+
+            context.Users.Add(newUser);
+            context.SaveChanges();
         }
 
         private static void EnsureShifts(WeighCaptureContext context)

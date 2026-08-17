@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 
@@ -7,7 +8,11 @@ namespace TesthousApp.Models
     public class Transfer
     {
         [Key]
-        public int Id { get; set; }
+        [Column("TransfreId")]
+        public Guid Id { get; set; }
+
+        [NotMapped]
+        public int TestHouseId { get; set; }
 
         [Required]
         [MaxLength(100)]
@@ -22,6 +27,25 @@ namespace TesthousApp.Models
         [MaxLength(50)]
         [NotMapped]
         public string ProdCode { get; set; }
+
+        [MaxLength(50)]
+        [NotMapped]
+        public string ProductSize { get; set; }
+
+        [NotMapped]
+        public string ProductDisplay
+        {
+            get
+            {
+                if (string.IsNullOrWhiteSpace(ProductSize))
+                    return ProdCode ?? string.Empty;
+
+                if (string.IsNullOrWhiteSpace(ProdCode))
+                    return ProductSize ?? string.Empty;
+
+                return $"{ProdCode} - {ProductSize}";
+            }
+        }
 
         [MaxLength(50)]
         [NotMapped]
@@ -55,5 +79,7 @@ namespace TesthousApp.Models
         public string TransferDate { get; set; }
 
         public DateTime CreatedAt { get; set; } = DateTime.Now;
+
+        public virtual ICollection<TestHouse> TransferItems { get; set; }
     }
 }

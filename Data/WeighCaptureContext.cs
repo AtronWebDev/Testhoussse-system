@@ -10,6 +10,7 @@ namespace TesthousApp.Data
         public DbSet<SmtpSetting> SmtpSettings { get; set; }
         public DbSet<SecondReading> SecondReadings { get; set; }
         public DbSet<TestHouse> TestHouses { get; set; }
+        public DbSet<Product> Products { get; set; }
         public DbSet<Shift> Shifts { get; set; }
         public DbSet<ShiftLog> ShiftLogs { get; set; }
         public DbSet<User> Users { get; set; }
@@ -28,6 +29,10 @@ namespace TesthousApp.Data
             {
                 entity.ToTable("Transfers");
                 entity.HasKey(e => e.Id);
+                entity.Property(e => e.Id)
+                    .HasColumnName("TransfreId")
+                    .HasDefaultValueSql("NEWID()")
+                    .ValueGeneratedOnAdd();
                 entity.Property(e => e.OrderName).IsRequired();
                 entity.Property(e => e.TransferDate).IsRequired();
             });
@@ -56,6 +61,20 @@ namespace TesthousApp.Data
             {
                 entity.ToTable("TestHouses");
                 entity.HasKey(e => e.Id);
+                entity.HasIndex(e => e.TransferId);
+                entity.HasOne(e => e.TransferSummary)
+                    .WithMany(t => t.TransferItems)
+                    .HasForeignKey(e => e.TransferId)
+                    .HasPrincipalKey(t => t.Id)
+                    .OnDelete(DeleteBehavior.SetNull);
+            });
+
+            modelBuilder.Entity<Product>(entity =>
+            {
+                entity.ToTable("tblProduct");
+                entity.HasNoKey();
+                entity.Property(e => e.ProductCode).HasColumnName("code");
+                entity.Property(e => e.Size).HasColumnName("size");
             });
 
             // Configure Shift table
@@ -86,6 +105,10 @@ namespace TesthousApp.Data
                 entity.HasIndex(e => e.Username).IsUnique();
                 entity.Property(e => e.PasswordHash).IsRequired();
                 entity.Property(e => e.FullName).IsRequired();
+                entity.Property(e => e.UserRole)
+                    .HasMaxLength(50)
+                    .HasDefaultValue("User");
+                entity.Property(e => e.IsAdmin).HasDefaultValue(false);
             });
         }
     }

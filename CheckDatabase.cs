@@ -5,7 +5,7 @@ class Program
 {
     static void Main()
     {
-        string connString = "Data Source=.\\SQLEXPRESS;Initial Catalog=WeighCapture;Integrated Security=true;TrustServerCertificate=true";
+        string connString = "Data Source=.\\SQLEXPRESS;Initial Catalog=WeighCapture;Integrated Security=true;TrustServerCertificate=true;Encrypt=False";
         
         using (SqlConnection conn = new SqlConnection(connString))
         {

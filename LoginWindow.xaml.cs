@@ -24,12 +24,48 @@ namespace TesthousApp
             {
                 System.Diagnostics.Debug.WriteLine($"Error initializing services: {ex.Message}");
             }
+
+              HiddenPassword.KeyDown += PasswordField_KeyDown;
+              VisiblePassword.KeyDown += PasswordField_KeyDown;
+              EmailTextBox.KeyDown += PasswordField_KeyDown;
+        }
+
+
+        private void PasswordField_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+{
+    if (e.Key == System.Windows.Input.Key.Enter)
+    {
+        LoginButton_Click(sender, e);
+    }
+}
+           private void MinimizeBtn_Click(object sender, RoutedEventArgs e)
+        {
+            this.WindowState = WindowState.Minimized;
+        }
+
+        private void CloseBtn_Click(object sender, RoutedEventArgs e)
+        {
+            this.Close();
         }
 
         private async void LoginButton_Click(object sender, RoutedEventArgs e)
         {
+            if (!App.DatabaseInitializationSucceeded)
+            {
+                string details = string.IsNullOrWhiteSpace(App.StartupErrorLogPath)
+                    ? "See startup warning details for diagnostics."
+                    : $"See: {App.StartupErrorLogPath}";
+
+                MessageBox.Show(
+                    "Database connection is not available, so sign-in cannot proceed.\n\n" + details,
+                    "Database Unavailable",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+                return;
+            }
+
             string username = EmailTextBox.Text.Trim();
-            string password = PasswordBox.Text;
+            string password = GetPassword();
 
             if (string.IsNullOrEmpty(username) || string.IsNullOrEmpty(password))
             {
@@ -66,6 +102,53 @@ namespace TesthousApp
             }
         }
 
+        private string GetPassword()
+        {
+            if (_passwordVisible)
+            {
+                return VisiblePassword.Text;
+            }
+            else
+            {
+                return HiddenPassword.Password;
+            }
+        }
+
+        private void TogglePasswordBtn_Click(object sender, RoutedEventArgs e)
+        {
+            _passwordVisible = !_passwordVisible;
+            
+            if (_passwordVisible)
+            {
+                // Show password
+                string currentPassword = HiddenPassword.Password;
+                VisiblePassword.Text = currentPassword;
+                VisiblePassword.Visibility = Visibility.Visible;
+                HiddenPassword.Visibility = Visibility.Collapsed;
+                // Change eye icon to "open eye" or crossed eye
+                var textBlock = EyeIcon as System.Windows.Controls.TextBlock;
+                if (textBlock != null)
+                    textBlock.Text = "🙈"; // or "👁️‍🗨️" for crossed eye
+            }
+            else
+            {
+                // Hide password
+                string currentPassword = VisiblePassword.Text;
+                HiddenPassword.Password = currentPassword;
+                HiddenPassword.Visibility = Visibility.Visible;
+                VisiblePassword.Visibility = Visibility.Collapsed;
+                // Change eye icon back to normal
+                var textBlock = EyeIcon as System.Windows.Controls.TextBlock;
+                if (textBlock != null)
+                    textBlock.Text = "👁️";
+            }
+        }
+        
+        // Add this method to your LoginWindow class
+private void Border_MouseLeftButtonDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
+{
+    this.DragMove();
+}
         private async Task RecordShiftStartAsync(string userId)
         {
             try
@@ -127,16 +210,6 @@ namespace TesthousApp
                 return "Afternoon";
             else
                 return "Night";
-        }
-
-        private void ShowPasswordBtn_Click(object sender, RoutedEventArgs e)
-        {
-            _passwordVisible = !_passwordVisible;
-            ShowPasswordBtn.Content = _passwordVisible ? "HIDE" : "SHOW";
-            
-            // In a real application, you'd toggle password visibility
-            // For now, we'll just show a message
-            MessageBox.Show(_passwordVisible ? "Password visible" : "Password hidden", "Password Visibility");
         }
     }
 }

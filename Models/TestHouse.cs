@@ -80,10 +80,14 @@ namespace TesthousApp.Models
         [Column("istransfered")]
         public bool IsTransfered { get; set; }
 
+        [Column("transferid")]
+        public Guid? TransferId { get; set; }
+
         public DateTime CreatedAt { get; set; } = DateTime.Now;
         public DateTime UpdatedAt { get; set; } = DateTime.Now;
 
         // Navigation property
         public virtual SecondReading SecondReading { get; set; }
+        public virtual Transfer TransferSummary { get; set; }
     }
 }

@@ -9,26 +9,72 @@ namespace TesthousApp.Data
 {
     public class TransferService
     {
-        private readonly WeighCaptureContext _context;
+        private readonly IDbContextFactory<WeighCaptureContext> _contextFactory;
 
-        public TransferService(WeighCaptureContext context)
+        public TransferService(IDbContextFactory<WeighCaptureContext> contextFactory)
         {
-            _context = context;
+            _contextFactory = contextFactory;
+        }
+
+        public async Task<List<Product>> GetProductOptionsAsync()
+        {
+            try
+            {
+                await using var context = await _contextFactory.CreateDbContextAsync();
+
+                var products = await context.Products
+                    .AsNoTracking()
+                    .Select(product => new Product
+                    {
+                        ProductCode = product.ProductCode,
+                        Size = product.Size
+                    })
+                    .ToListAsync();
+
+                return products
+                    .Select(product => new Product
+                    {
+                        ProductCode = product.ProductCode?.Trim(),
+                        Size = product.Size?.Trim()
+                    })
+                    .Where(product =>
+                        !string.IsNullOrWhiteSpace(product.ProductCode) ||
+                        !string.IsNullOrWhiteSpace(product.Size))
+                    .GroupBy(product =>
+                        $"{product.ProductCode}|{product.Size}",
+                        StringComparer.OrdinalIgnoreCase)
+                    .Select(group => group.First())
+                    .OrderBy(product => product.ProductCode)
+                    .ThenBy(product => product.Size)
+                    .ToList();
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine(
+                    $"Error loading product options: {ex.Message}\n{ex.StackTrace}");
+                return new List<Product>();
+            }
         }
 
         public async Task<List<Transfer>> GetAllTransfersAsync()
         {
-            return await _context.Transfers.OrderByDescending(t => t.CreatedAt).ToListAsync();
+            await using var context = await _contextFactory.CreateDbContextAsync();
+            await EnsureTransferSummaryColumnsAsync(context);
+            return await context.Transfers.OrderByDescending(t => t.CreatedAt).ToListAsync();
         }
 
-        public async Task<Transfer> GetTransferByIdAsync(int id)
+        public async Task<Transfer> GetTransferByIdAsync(Guid id)
         {
-            return await _context.Transfers.FindAsync(id);
+            await using var context = await _contextFactory.CreateDbContextAsync();
+            await EnsureTransferSummaryColumnsAsync(context);
+            return await context.Transfers.FindAsync(id);
         }
 
         public async Task<List<Transfer>> GetTransfersByOrderNameAsync(string orderName)
         {
-            return await _context.Transfers
+            await using var context = await _contextFactory.CreateDbContextAsync();
+            await EnsureTransferSummaryColumnsAsync(context);
+            return await context.Transfers
                 .Where(t => t.OrderName.Contains(orderName))
                 .OrderByDescending(t => t.CreatedAt)
                 .ToListAsync();
@@ -36,18 +82,23 @@ namespace TesthousApp.Data
 
         public async Task<List<Transfer>> GetTransfersByDateAsync(string transferDate)
         {
-            return await _context.Transfers
+            await using var context = await _contextFactory.CreateDbContextAsync();
+            await EnsureTransferSummaryColumnsAsync(context);
+            return await context.Transfers
                 .Where(t => t.TransferDate.StartsWith(transferDate))
                 .OrderByDescending(t => t.CreatedAt)
                 .ToListAsync();
         }
 
-        public async Task<List<Transfer>> GetTransferItemsBySummaryAsync(int transferId)
+        public async Task<List<Transfer>> GetTransferItemsBySummaryAsync(Guid transferId)
         {
-            if (transferId <= 0)
+            if (transferId == Guid.Empty)
                 return new List<Transfer>();
 
-            var summary = await _context.Transfers
+            await using var context = await _contextFactory.CreateDbContextAsync();
+            await EnsureTransferSummaryColumnsAsync(context);
+
+            var summary = await context.Transfers
                 .AsNoTracking()
                 .FirstOrDefaultAsync(t => t.Id == transferId);
 
@@ -66,7 +117,7 @@ namespace TesthousApp.Data
 
             async Task<List<Transfer>> QueryItemsAsync(bool applyTimeWindow)
             {
-                var query = _context.TestHouses
+                var query = context.TestHouses
                     .AsNoTracking()
                     .Where(t =>
                         t.IsTransfered &&
@@ -87,11 +138,13 @@ namespace TesthousApp.Data
                     .ThenByDescending(t => t.Id)
                     .Select(th => new Transfer
                     {
-                        Id = th.Id,
+                        Id = Guid.Empty,
+                        TestHouseId = th.Id,
                         OrderName = th.OrderNumber,
                         TransactionNumber = th.TransactionNumber,
                         Shift = th.ShiftName,
-                        ProdCode = th.Size ?? th.ProductCode,
+                        ProdCode = th.ProductCode,
+                        ProductSize = th.Size,
                         DrumNo = th.DrumNumber,
                         Qty = th.Qty ?? string.Empty,
                         Unit = th.Unit ?? string.Empty,
@@ -105,7 +158,38 @@ namespace TesthousApp.Data
                     .ToListAsync();
             }
 
-            var items = await QueryItemsAsync(applyTimeWindow: true);
+            var items = await context.TestHouses
+                .AsNoTracking()
+                .Where(t => t.IsTransfered && t.TransferId == transferId)
+                .OrderByDescending(t => t.UpdatedAt)
+                .ThenByDescending(t => t.TransactionDate)
+                .ThenByDescending(t => t.Id)
+                .Select(th => new Transfer
+                {
+                    Id = transferId,
+                    TestHouseId = th.Id,
+                    OrderName = th.OrderNumber,
+                    TransactionNumber = th.TransactionNumber,
+                    Shift = th.ShiftName,
+                    ProdCode = th.ProductCode,
+                    ProductSize = th.Size,
+                    DrumNo = th.DrumNumber,
+                    Qty = th.Qty ?? string.Empty,
+                    Unit = th.Unit ?? string.Empty,
+                    Gross = th.Mass.HasValue ? th.Mass.Value.ToString() : string.Empty,
+                    Tare = th.FirstReadingMass.HasValue ? th.FirstReadingMass.Value.ToString() : string.Empty,
+                    Nett = th.NetMass.HasValue ? th.NetMass.Value.ToString() : string.Empty,
+                    ProdSpec = th.ProdSpec ?? string.Empty,
+                    TransferDate = th.TransactionDate.ToString("yyyy-MM-dd"),
+                    CreatedAt = th.UpdatedAt
+                })
+                .ToListAsync();
+
+            if (items.Count > 0)
+                return items;
+
+            // Fallback for historical rows created before TransferId existed.
+            items = await QueryItemsAsync(applyTimeWindow: true);
             if (items.Count == 0)
             {
                 // Fallback for historical rows where CreatedAt/TransferDate precision differs.
@@ -117,26 +201,43 @@ namespace TesthousApp.Data
 
         public async Task<Transfer> AddTransferAsync(Transfer transfer)
         {
-            _context.Transfers.Add(transfer);
-            await _context.SaveChangesAsync();
+            await using var context = await _contextFactory.CreateDbContextAsync();
+            await EnsureTransferSummaryColumnsAsync(context);
+
+            context.Transfers.Add(transfer);
+            await context.SaveChangesAsync();
             return transfer;
         }
 
         public async Task<Transfer> UpdateTransferAsync(Transfer transfer)
         {
-            _context.Transfers.Update(transfer);
-            await _context.SaveChangesAsync();
+            await using var context = await _contextFactory.CreateDbContextAsync();
+            await EnsureTransferSummaryColumnsAsync(context);
+
+            context.Transfers.Update(transfer);
+            await context.SaveChangesAsync();
             return transfer;
         }
 
-        public async Task<bool> DeleteTransferAsync(int id)
+        public async Task<bool> DeleteTransferAsync(Guid id)
         {
-            var transfer = await _context.Transfers.FindAsync(id);
+            await using var context = await _contextFactory.CreateDbContextAsync();
+            await EnsureTransferSummaryColumnsAsync(context);
+            var transfer = await context.Transfers.FindAsync(id);
             if (transfer == null)
                 return false;
 
-            _context.Transfers.Remove(transfer);
-            await _context.SaveChangesAsync();
+            var linkedItems = await context.TestHouses
+                .Where(t => t.TransferId == id)
+                .ToListAsync();
+
+            foreach (var item in linkedItems)
+            {
+                item.TransferId = null;
+            }
+
+            context.Transfers.Remove(transfer);
+            await context.SaveChangesAsync();
             return true;
         }
 
@@ -144,8 +245,12 @@ namespace TesthousApp.Data
         {
             try
             {
+                await using var context = await _contextFactory.CreateDbContextAsync();
+
+                   await EnsureTransferSummaryColumnsAsync(context);
+                
                 var pointInTime = at ?? DateTime.Now;
-                var currentShift = await GetCurrentShiftAsync(pointInTime);
+                var currentShift = await GetCurrentShiftAsync(context, pointInTime);
                 if (currentShift == null)
                 {
                     return new List<Transfer>();
@@ -153,17 +258,21 @@ namespace TesthousApp.Data
 
                 var (windowStart, windowEnd) = GetShiftWindow(pointInTime, currentShift.StartTime, currentShift.EndTime);
 
-                var reportRows = await _context.TestHouses
-                    .AsNoTracking()
-                    .Where(t =>
-                        !t.IsTransfered &&
-                        t.TransactionDate < windowEnd)
-                    .OrderByDescending(t => t.TransactionDate)
+                var cutoffDate = DateTime.Now.AddYears(-2);
+
+var reportRows = await context.TestHouses
+    .AsNoTracking()
+    .Where(t =>
+        !t.IsTransfered &&
+        t.TransactionDate < windowEnd &&
+        t.CreatedAt >= cutoffDate)
+    .OrderByDescending(t => t.TransactionDate)
                     .Select(th => new
                     {
                         th.Id,
                         OrderName = th.OrderNumber,
-                        ProdCode = th.Size,
+                        th.ProductCode,
+                        th.Size,
                         DrumNo = th.DrumNumber,
                         th.Qty,
                         th.Unit,
@@ -189,9 +298,11 @@ namespace TesthousApp.Data
 
                 return reportRows.Select(th => new Transfer
                 {
-                    Id = th.Id,
+                    Id = Guid.Empty,
+                    TestHouseId = th.Id,
                     OrderName = th.OrderName,
-                    ProdCode = th.ProdCode,
+                    ProdCode = th.ProductCode,
+                    ProductSize = th.Size,
                     DrumNo = th.DrumNo,
                     Qty = th.Qty ?? "",
                     Unit = th.Unit ?? "",
@@ -214,19 +325,22 @@ namespace TesthousApp.Data
 
         public async Task<List<TestHouse>> GetAllTestHousesAsync()
         {
-            return await _context.TestHouses.OrderByDescending(t => t.TransactionDate).ToListAsync();
+            await using var context = await _contextFactory.CreateDbContextAsync();
+            return await context.TestHouses.OrderByDescending(t => t.TransactionDate).ToListAsync();
         }
 
         public async Task<List<Transfer>> GetTransferredItemsForCurrentShiftAsync(string userId, DateTime? at = null)
         {
+            await using var context = await _contextFactory.CreateDbContextAsync();
+            
             var pointInTime = at ?? DateTime.Now;
-            var currentShift = await GetCurrentShiftAsync(pointInTime);
+            var currentShift = await GetCurrentShiftAsync(context, pointInTime);
             if (currentShift == null)
                 return new List<Transfer>();
 
             var (windowStart, windowEnd) = GetShiftWindow(pointInTime, currentShift.StartTime, currentShift.EndTime);
 
-            return await _context.TestHouses
+            return await context.TestHouses
                 .AsNoTracking()
                 .Where(t =>
                     t.IsTransfered &&
@@ -237,9 +351,11 @@ namespace TesthousApp.Data
                 .OrderByDescending(t => t.UpdatedAt)
                 .Select(th => new Transfer
                 {
-                    Id = th.Id,
+                    Id = Guid.Empty,
+                    TestHouseId = th.Id,
                     OrderName = th.OrderNumber,
-                    ProdCode = th.Size ?? th.ProductCode,
+                    ProdCode = th.ProductCode,
+                    ProductSize = th.Size,
                     DrumNo = th.DrumNumber,
                     Qty = th.Qty ?? "",
                     Unit = th.Unit ?? "",
@@ -266,13 +382,16 @@ namespace TesthousApp.Data
                 return new List<Transfer>();
 
             var now = transferredAt ?? DateTime.Now;
-            var currentShift = await GetCurrentShiftAsync(now);
+            
+            await using var context = await _contextFactory.CreateDbContextAsync();
+            
+            var currentShift = await GetCurrentShiftAsync(context, now);
             var fallbackShift = currentShift?.ShiftName ?? GetFallbackShiftName(now);
 
             var testHouses = new List<TestHouse>(ids.Count);
             foreach (var id in ids)
             {
-                var testHouse = await _context.TestHouses.FindAsync(id);
+                var testHouse = await context.TestHouses.FindAsync(id);
                 if (testHouse != null)
                 {
                     testHouses.Add(testHouse);
@@ -282,7 +401,7 @@ namespace TesthousApp.Data
             if (testHouses.Count == 0)
                 return new List<Transfer>();
 
-            await EnsureTransferSummaryColumnsAsync();
+            await EnsureTransferSummaryColumnsAsync(context);
 
             foreach (var testHouse in testHouses)
             {
@@ -302,38 +421,68 @@ namespace TesthousApp.Data
                     string.IsNullOrWhiteSpace(testHouse.ShiftName) ? fallbackShift : testHouse.ShiftName,
                     100);
                 testHouse.IsTransfered = true;
+                testHouse.TransferId = null;
                 testHouse.UpdatedAt = now;
             }
 
             var transferDate = now.ToString("yyyy-MM-dd HH:mm:ss");
-            var groupedSummaries = testHouses
-                .GroupBy(testHouse => new
-                {
-                    OrderName = string.IsNullOrWhiteSpace(testHouse.OrderNumber) ? "UNKNOWN" : testHouse.OrderNumber.Trim(),
-                    TransactionNumber = testHouse.TransactionNumber?.Trim() ?? string.Empty,
-                    Shift = string.IsNullOrWhiteSpace(testHouse.ShiftName) ? fallbackShift : testHouse.ShiftName.Trim()
-                })
-                .Select(group => new Transfer
-                {
-                    OrderName = Truncate(group.Key.OrderName, 100),
-                    TransactionNumber = Truncate(group.Key.TransactionNumber, 50),
-                    Shift = Truncate(group.Key.Shift, 100),
-                    TransferDate = transferDate,
-                    CreatedAt = now
-                })
+            var summaryId = Guid.NewGuid();
+            var distinctOrderNames = testHouses
+                .Select(th => string.IsNullOrWhiteSpace(th.OrderNumber) ? "UNKNOWN" : th.OrderNumber.Trim())
+                .Where(name => !string.IsNullOrWhiteSpace(name))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToList();
 
-            _context.Transfers.AddRange(groupedSummaries);
-            await _context.SaveChangesAsync();
-            return groupedSummaries;
+            var summaryOrderName = distinctOrderNames.Count == 1
+                ? distinctOrderNames[0]
+                : "MULTI-ORDER BATCH";
+
+            var distinctTxnNumbers = testHouses
+                .Select(th => (th.TransactionNumber ?? string.Empty).Trim())
+                .Where(txn => !string.IsNullOrWhiteSpace(txn))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            var summaryTransactionNumber = distinctTxnNumbers.Count == 1
+                ? distinctTxnNumbers[0]
+                : $"BATCH-{now:yyyyMMddHHmmss}";
+
+            var summaryShift = currentShift?.ShiftName ?? fallbackShift;
+
+            var summary = new Transfer
+            {
+                Id = summaryId,
+                OrderName = Truncate(summaryOrderName, 100),
+                TransactionNumber = Truncate(summaryTransactionNumber, 50),
+                Shift = Truncate(summaryShift, 100),
+                TransferDate = transferDate,
+                CreatedAt = now
+            };
+
+            context.Transfers.Add(summary);
+            await context.SaveChangesAsync();
+
+            foreach (var testHouse in testHouses)
+            {
+                testHouse.TransferId = summaryId;
+            }
+
+            await context.SaveChangesAsync();
+            return new List<Transfer> { summary };
         }
 
         public async Task<Shift> GetCurrentShiftAsync(DateTime? at = null)
         {
+            await using var context = await _contextFactory.CreateDbContextAsync();
+            return await GetCurrentShiftAsync(context, at);
+        }
+
+        private async Task<Shift> GetCurrentShiftAsync(WeighCaptureContext context, DateTime? at = null)
+        {
             var pointInTime = at ?? DateTime.Now;
             var currentTime = pointInTime.TimeOfDay;
 
-            var shifts = await _context.Shifts
+            var shifts = await context.Shifts
                 .AsNoTracking()
                 .OrderBy(s => s.StartTime)
                 .ToListAsync();
@@ -348,7 +497,8 @@ namespace TesthousApp.Data
 
         public async Task<List<TestHouse>> GetTestHousesByOrderNumberAsync(string orderNumber)
         {
-            return await _context.TestHouses
+            await using var context = await _contextFactory.CreateDbContextAsync();
+            return await context.TestHouses
                 .Where(t => t.OrderNumber.Contains(orderNumber))
                 .OrderByDescending(t => t.TransactionDate)
                 .ToListAsync();
@@ -356,7 +506,8 @@ namespace TesthousApp.Data
 
         public async Task<List<TestHouse>> GetTestHousesByDateAsync(DateTime transactionDate)
         {
-            return await _context.TestHouses
+            await using var context = await _contextFactory.CreateDbContextAsync();
+            return await context.TestHouses
                 .Where(t => t.TransactionDate.Date == transactionDate.Date)
                 .OrderByDescending(t => t.TransactionDate)
                 .ToListAsync();
@@ -365,21 +516,24 @@ namespace TesthousApp.Data
         // ShiftLog methods
         public async Task<ShiftLog> AddShiftLogAsync(ShiftLog shiftLog)
         {
-            _context.ShiftLogs.Add(shiftLog);
-            await _context.SaveChangesAsync();
+            await using var context = await _contextFactory.CreateDbContextAsync();
+            context.ShiftLogs.Add(shiftLog);
+            await context.SaveChangesAsync();
             return shiftLog;
         }
 
         public async Task<ShiftLog> GetActiveShiftLogAsync(string userId)
         {
-            return await _context.ShiftLogs
+            await using var context = await _contextFactory.CreateDbContextAsync();
+            return await context.ShiftLogs
                 .Where(sl => sl.UserId == userId && sl.EndTime == null)
                 .FirstOrDefaultAsync();
         }
 
         public async Task<List<ShiftLog>> GetAllActiveShiftLogsAsync()
         {
-            return await _context.ShiftLogs
+            await using var context = await _contextFactory.CreateDbContextAsync();
+            return await context.ShiftLogs
                 .AsNoTracking()
                 .Where(sl => sl.EndTime == null)
                 .ToListAsync();
@@ -387,20 +541,23 @@ namespace TesthousApp.Data
 
         public async Task<ShiftLog> UpdateShiftLogAsync(ShiftLog shiftLog)
         {
-            _context.ShiftLogs.Update(shiftLog);
-            await _context.SaveChangesAsync();
+            await using var context = await _contextFactory.CreateDbContextAsync();
+            context.ShiftLogs.Update(shiftLog);
+            await context.SaveChangesAsync();
             return shiftLog;
         }
 
         // TestHouse update method
         public async Task<TestHouse> UpdateTestHouseAsync(int testHouseId, TestHouse updatedData, string currentUserId = null)
         {
-            var existingTestHouse = await _context.TestHouses.FindAsync(testHouseId);
+            await using var context = await _contextFactory.CreateDbContextAsync();
+            
+            var existingTestHouse = await context.TestHouses.FindAsync(testHouseId);
             if (existingTestHouse == null)
                 return null;
 
-            var effectiveUserId = await ResolveUserIdAsync(currentUserId, updatedData.UserId, existingTestHouse.UserId);
-            var currentShift = await GetCurrentShiftAsync();
+            var effectiveUserId = await ResolveUserIdAsync(context, currentUserId, updatedData.UserId, existingTestHouse.UserId);
+            var currentShift = await GetCurrentShiftAsync(context);
 
             // Update only the fields that were modified
             existingTestHouse.OrderNumber = updatedData.OrderNumber ?? existingTestHouse.OrderNumber;
@@ -425,18 +582,18 @@ namespace TesthousApp.Data
             existingTestHouse.IsTransfered = updatedData.IsTransfered || existingTestHouse.IsTransfered;
             existingTestHouse.UpdatedAt = DateTime.Now;
 
-            _context.TestHouses.Update(existingTestHouse);
-            await _context.SaveChangesAsync();
+            context.TestHouses.Update(existingTestHouse);
+            await context.SaveChangesAsync();
             return existingTestHouse;
         }
 
-        private async Task<string> ResolveUserIdAsync(string currentUserId, string updatedUserId, string existingUserId)
+        private async Task<string> ResolveUserIdAsync(WeighCaptureContext context, string currentUserId, string updatedUserId, string existingUserId)
         {
             var preferredUserId = currentUserId ?? updatedUserId ?? existingUserId;
             if (string.IsNullOrWhiteSpace(preferredUserId))
                 return existingUserId;
 
-            var user = await _context.Users
+            var user = await context.Users
                 .AsNoTracking()
                 .FirstOrDefaultAsync(u => u.UserId == preferredUserId && u.IsActive);
 
@@ -501,9 +658,9 @@ namespace TesthousApp.Data
             return value.Length <= maxLength ? value : value.Substring(0, maxLength);
         }
 
-        private async Task EnsureTransferSummaryColumnsAsync()
+        private async Task EnsureTransferSummaryColumnsAsync(WeighCaptureContext context)
         {
-            await _context.Database.ExecuteSqlRawAsync(@"
+            await context.Database.ExecuteSqlRawAsync(@"
 IF COL_LENGTH('Transfers', 'TransactionNumber') IS NULL
 BEGIN
     ALTER TABLE [Transfers] ADD [TransactionNumber] NVARCHAR(50) NULL;
@@ -512,7 +669,74 @@ END;
 IF COL_LENGTH('Transfers', 'Shift') IS NULL
 BEGIN
     ALTER TABLE [Transfers] ADD [Shift] NVARCHAR(100) NULL;
-END;");
+END;
+
+IF COL_LENGTH('TestHouses', 'TransferSummaryId') IS NOT NULL
+   AND COL_LENGTH('TestHouses', 'TransferId') IS NULL
+BEGIN
+    EXEC sp_rename 'TestHouses.TransferSummaryId', 'TransferId', 'COLUMN';
+END;
+
+IF COL_LENGTH('TestHouses', 'TransferId') IS NULL
+BEGIN
+    ALTER TABLE [TestHouses] ADD [TransferId] UNIQUEIDENTIFIER NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT 1
+    FROM sys.indexes
+    WHERE object_id = OBJECT_ID('TestHouses')
+      AND name = 'IX_TestHouses_TransferId'
+)
+BEGIN
+    CREATE INDEX [IX_TestHouses_TransferId]
+    ON [TestHouses]([TransferId]);
+END;
+
+IF COL_LENGTH('Transfers', 'Id') IS NOT NULL
+   AND COL_LENGTH('Transfers', 'TransfreId') IS NULL
+BEGIN
+    EXEC sp_rename 'Transfers.Id', 'TransfreId', 'COLUMN';
+END;
+
+DECLARE @transfreType SYSNAME;
+SELECT @transfreType = t.name
+FROM sys.columns c
+JOIN sys.types t ON c.user_type_id = t.user_type_id
+WHERE c.object_id = OBJECT_ID('Transfers')
+  AND c.name = 'TransfreId';
+
+IF @transfreType = 'uniqueidentifier'
+BEGIN
+    IF EXISTS (
+        SELECT 1
+        FROM sys.foreign_keys
+        WHERE parent_object_id = OBJECT_ID('TestHouses')
+          AND name = 'FK_TestHouses_Transfers_TransferSummaryId'
+    )
+    BEGIN
+        ALTER TABLE [TestHouses]
+            DROP CONSTRAINT [FK_TestHouses_Transfers_TransferSummaryId];
+    END;
+
+    IF NOT EXISTS (
+        SELECT 1
+        FROM sys.foreign_keys
+        WHERE parent_object_id = OBJECT_ID('TestHouses')
+          AND name = 'FK_TestHouses_Transfers_TransferId'
+    )
+    BEGIN
+        ALTER TABLE [TestHouses] WITH CHECK
+        ADD CONSTRAINT [FK_TestHouses_Transfers_TransferId]
+            FOREIGN KEY([TransferId]) REFERENCES [Transfers]([TransfreId])
+            ON DELETE SET NULL;
+    END;
+END;
+
+-- NOTE: We intentionally do not mutate TransfreId here.
+-- Key conversion (int identity -> uniqueidentifier) must be executed
+-- via an explicit one-time migration script to avoid runtime failures.
+");
         }
     }
 }

@@ -8,6 +8,9 @@ using System.Net;
 using System.Net.Mail;
 using TesthousApp.Data;
 using TesthousApp.Models;
+using System.Threading.Tasks;
+
+
 
 namespace TesthousApp
 {
@@ -87,7 +90,7 @@ namespace TesthousApp
 
         private void ApplyConfiguredDefaults()
         {
-            SubjectBox.Text = ConfigManager.GetReportSubjectPrefix();
+            SubjectBox.Text = "Please find attached the latest transfer report.";
 
             var defaultRecipient = ConfigManager.GetDefaultRecipient();
             var hasConfiguredRecipient = !string.IsNullOrWhiteSpace(defaultRecipient);
@@ -134,96 +137,240 @@ namespace TesthousApp
             settingsWindow.ShowDialog();
         }
 
-        private async void Send_Click(object sender, RoutedEventArgs e)
+        // private async void Send_Click(object sender, RoutedEventArgs e)
+        // {
+        //     try
+        //     {
+        //         // Validate inputs
+        //         string recipientEmail = ConfigManager.GetDefaultRecipient();
+        //         if (string.IsNullOrWhiteSpace(recipientEmail))
+        //             recipientEmail = SendToComboBox.Text.Trim();
+
+        //         if (string.IsNullOrWhiteSpace(recipientEmail))
+        //         {
+        //             MessageBox.Show("Please enter a recipient email address.", "Validation Error", MessageBoxButton.OK, MessageBoxImage.Warning);
+        //             return;
+        //         }
+
+        //         if (!recipientEmail.Contains("@"))
+        //         {
+        //             MessageBox.Show("Please enter a valid email address.", "Validation Error", MessageBoxButton.OK, MessageBoxImage.Warning);
+        //             return;
+        //         }
+
+        //         string messageBody = SubjectBox.Text.Trim();
+
+        //         string subject = ConfigManager.GetReportSubjectPrefix();
+        //         if (string.IsNullOrWhiteSpace(subject))
+        //         {
+        //             subject = "Transfer Report";
+        //         }
+
+        //         // Get report data from MainWindow
+        //         MainWindow mainWindow = System.Windows.Application.Current.MainWindow as MainWindow;
+        //         if (mainWindow == null)
+        //         {
+        //             MessageBox.Show("Unable to access report data.", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+        //             return;
+        //         }
+
+        //         // Keep preview text in UI for verification only; do not send it in the email body.
+        //         string emailBody = BuildEmailBody(messageBody);
+
+        //         // Generate PDF report and attach
+        //         string pdfPath = null;
+        //         try
+        //         {
+        //             var includeAttachment = ConfigManager.GetIncludePDFAttachment();
+        //             if (includeAttachment)
+        //             {
+        //                 pdfPath = await mainWindow.GeneratePdfReportAsync();
+        //             }
+
+        //             // Send email with PDF attachment
+        //             await SendEmailAsync(recipientEmail, subject, emailBody, pdfPath);
+
+        //             // Mark current report items as transferred and create transfer summary entries
+        //             await mainWindow.CompleteCurrentTransfersAsync();
+
+        //             // Save the email address to history
+        //             SaveEmailAddress(recipientEmail);
+
+        //             // Clear preview for the next transfer batch
+        //             SetPreview(string.Empty);
+
+        //             MessageBox.Show("Transfer report sent successfully!", "Success", MessageBoxButton.OK, MessageBoxImage.Information);
+
+        //             // Return to tables view
+        //             mainWindow.ShowTables();
+        //         }
+        //         finally
+        //         {
+        //             // Clean up temp PDF
+        //             try { if (!string.IsNullOrEmpty(pdfPath) && File.Exists(pdfPath)) File.Delete(pdfPath); } catch { }
+        //         }
+        //     }
+        //     catch (Exception ex)
+        //     {
+        //         var details = ex.InnerException?.Message;
+        //         if (ex.InnerException?.InnerException != null)
+        //         {
+        //             details = ex.InnerException.InnerException.Message;
+        //         }
+
+        //         var finalMessage = string.IsNullOrWhiteSpace(details)
+        //             ? ex.Message
+        //             : $"{ex.Message}\n\nDetails: {details}";
+
+        //         MessageBox.Show($"Error sending email: {finalMessage}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+        //     }
+        // }
+        
+
+         private async void Send_Click(object sender, RoutedEventArgs e)
+{
+    // Show choice dialog
+    var dialog = new SendOptionsDialog();
+    dialog.Owner = Window.GetWindow(this);
+    bool? result = dialog.ShowDialog();
+
+    if (result != true) return;
+
+    if (dialog.SelectedOption == SendOption.Print)
+    {
+        await HandlePrintAsync();
+    }
+    else if (dialog.SelectedOption == SendOption.Email)
+    {
+        await HandleEmailAsync();
+    }
+}
+private async Task HandlePrintAsync()
+{
+    try
+    {
+        MainWindow mainWindow = Application.Current.MainWindow as MainWindow;
+        if (mainWindow == null) return;
+
+        string pdfPath = await mainWindow.GeneratePdfReportAsync();
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
         {
-            try
-            {
-                // Validate inputs
-                string recipientEmail = ConfigManager.GetDefaultRecipient();
-                if (string.IsNullOrWhiteSpace(recipientEmail))
-                    recipientEmail = SendToComboBox.Text.Trim();
+            FileName = pdfPath,
+            UseShellExecute = true
+        });
 
-                if (string.IsNullOrWhiteSpace(recipientEmail))
+        // Mark transfers as complete, just like the email path does
+        await mainWindow.CompleteCurrentTransfersAsync();
+
+        SetPreview(string.Empty);
+       
+    }
+    catch (Exception ex)
+    {
+        MessageBox.Show($"Error generating report: {ex.Message}", "Print Error",
+            MessageBoxButton.OK, MessageBoxImage.Error);
+    }
+}
+private async Task HandleEmailAsync()
+{
+    try
+    {
+        MainWindow mainWindow =
+            System.Windows.Application.Current.MainWindow as MainWindow;
+
+        if (mainWindow == null)
+            return;
+
+        // ============================
+        // GENERATE PDF
+        // ============================
+        string pdfPath = await mainWindow.GeneratePdfReportAsync();
+
+        // ============================
+        // PRINT PDF IN BACKGROUND
+        // ============================
+        try
+        {
+            System.Diagnostics.Process.Start(
+                new System.Diagnostics.ProcessStartInfo
                 {
-                    MessageBox.Show("Please enter a recipient email address.", "Validation Error", MessageBoxButton.OK, MessageBoxImage.Warning);
-                    return;
-                }
-
-                if (!recipientEmail.Contains("@"))
-                {
-                    MessageBox.Show("Please enter a valid email address.", "Validation Error", MessageBoxButton.OK, MessageBoxImage.Warning);
-                    return;
-                }
-
-                string subject = SubjectBox.Text.Trim();
-                if (string.IsNullOrWhiteSpace(subject))
-                {
-                    subject = ConfigManager.GetReportSubjectPrefix();
-                }
-
-                // Get report data from MainWindow
-                MainWindow mainWindow = System.Windows.Application.Current.MainWindow as MainWindow;
-                if (mainWindow == null)
-                {
-                    MessageBox.Show("Unable to access report data.", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
-                    return;
-                }
-
-                // Keep preview text in UI for verification only; do not send it in the email body.
-                string emailBody = BuildEmailBody();
-
-                // Generate PDF report and attach
-                string pdfPath = null;
-                try
-                {
-                    var includeAttachment = ConfigManager.GetIncludePDFAttachment();
-                    if (includeAttachment)
-                    {
-                        pdfPath = await mainWindow.GeneratePdfReportAsync();
-                    }
-
-                    // Send email with PDF attachment
-                    await SendEmailAsync(recipientEmail, subject, emailBody, pdfPath);
-
-                    // Mark current report items as transferred and create transfer summary entries
-                    await mainWindow.CompleteCurrentTransfersAsync();
-
-                    // Save the email address to history
-                    SaveEmailAddress(recipientEmail);
-
-                    // Clear preview for the next transfer batch
-                    SetPreview(string.Empty);
-
-                    MessageBox.Show("Transfer report sent successfully!", "Success", MessageBoxButton.OK, MessageBoxImage.Information);
-
-                    // Return to tables view
-                    mainWindow.ShowTables();
-                }
-                finally
-                {
-                    // Clean up temp PDF
-                    try { if (!string.IsNullOrEmpty(pdfPath) && File.Exists(pdfPath)) File.Delete(pdfPath); } catch { }
-                }
-            }
-            catch (Exception ex)
-            {
-                var details = ex.InnerException?.Message;
-                if (ex.InnerException?.InnerException != null)
-                {
-                    details = ex.InnerException.InnerException.Message;
-                }
-
-                var finalMessage = string.IsNullOrWhiteSpace(details)
-                    ? ex.Message
-                    : $"{ex.Message}\n\nDetails: {details}";
-
-                MessageBox.Show($"Error sending email: {finalMessage}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
-            }
+                    FileName = pdfPath,
+                    Verb = "print",
+                    CreateNoWindow = true,
+                    WindowStyle = System.Diagnostics.ProcessWindowStyle.Hidden,
+                    UseShellExecute = true
+                });
+        }
+        catch
+        {
+            // Ignore print failures
         }
 
-        private string BuildEmailBody()
+        // ============================
+        // GET EMAIL VALUES
+        // ============================
+        string recipient = ConfigManager.GetDefaultRecipient();
+
+        if (string.IsNullOrWhiteSpace(recipient))
+            recipient = SendToComboBox.Text.Trim();
+
+        string subject = ConfigManager.GetReportSubjectPrefix();
+
+        if (string.IsNullOrWhiteSpace(subject))
+            subject = "Transfer Report";
+
+        string body = SubjectBox.Text.Trim();
+
+        if (string.IsNullOrWhiteSpace(body))
+            body = "Please find attached the latest transfer report.";
+
+        // ============================
+        // OPEN OUTLOOK WITH ATTACHMENT
+        // ============================
+        System.Diagnostics.Process.Start(
+            new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = "outlook.exe",
+                Arguments =
+                    $"/a \"{pdfPath}\"",
+                UseShellExecute = true
+            });
+
+        // ============================
+        // SAVE HISTORY
+        // ============================
+        SaveEmailAddress(recipient);
+
+        // ============================
+        // COMPLETE TRANSFERS
+        // ============================
+        await mainWindow.CompleteCurrentTransfersAsync();
+
+        SetPreview(string.Empty);
+
+        MessageBox.Show(
+            "Outlook opened successfully with the PDF attached.",
+            "Success",
+            MessageBoxButton.OK,
+            MessageBoxImage.Information);
+    }
+    catch (System.Exception ex)
+    {
+        MessageBox.Show(
+            $"Error opening Outlook:\n\n{ex.Message}",
+            "Email Error",
+            MessageBoxButton.OK,
+            MessageBoxImage.Error);
+    }
+}
+        private string BuildEmailBody(string messageBody)
         {
-            return string.Empty;
+            if (string.IsNullOrWhiteSpace(messageBody))
+            {
+                return "Please find attached the latest transfer report.";
+            }
+
+            return messageBody;
         }
 
         private async System.Threading.Tasks.Task SendEmailAsync(string recipientEmail, string subject, string body, string attachmentPath = null)

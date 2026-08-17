@@ -8,6 +8,8 @@ namespace TesthousApp.Models
         public string Username { get; set; }
         public string PasswordHash { get; set; }  // Never store plain passwords
         public string FullName { get; set; }
+        public string UserRole { get; set; }
+        public bool IsAdmin { get; set; }
         public bool IsActive { get; set; }
         public DateTime CreatedAt { get; set; }
     }

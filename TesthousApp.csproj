@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
@@ -7,27 +7,23 @@
     <AssemblyName>TesthousApp</AssemblyName>
     <RootNamespace>TesthousApp</RootNamespace>
     <StartupObject>TesthousApp.App</StartupObject>
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>
-    <None Update="TesthousApp.exe.config">
+    <None Update="App.config">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
       <CopyToPublishDirectory>Always</CopyToPublishDirectory>
     </None>
   </ItemGroup>
 
-  <Target Name="ForceProjectExeConfig" AfterTargets="Build">
-    <Copy
-      SourceFiles="TesthousApp.exe.config"
-      DestinationFiles="$(OutDir)$(AssemblyName).exe.config"
-      OverwriteReadOnlyFiles="true"
-      SkipUnchangedFiles="false" />
-    <Copy
-      SourceFiles="TesthousApp.exe.config"
-      DestinationFiles="$(OutDir)$(AssemblyName).dll.config"
-      OverwriteReadOnlyFiles="true"
-      SkipUnchangedFiles="false" />
-  </Target>
+  <ItemGroup>
+    <Resource Include="Assets\app.ico" />
+    <Content Include="Assets\**\*" Exclude="Assets\app.ico">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>Always</CopyToPublishDirectory>
+    </Content>
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="QuestPDF" Version="2024.10.0" />
